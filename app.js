@@ -431,11 +431,19 @@ const MODULES = [
   {id: 'mC', title: 'Cohorte por mes de creación y etapa', span: 12, sub: () => 'Proyectos únicos · clic en etapa o celda para filtrar', render: renderC},
   {id: 'detalle', title: 'Detalle de proyectos', span: 12, sub: () => 'Según los filtros activos', render: renderD}
 ];
+function toggleMax(sec) {
+  const on = sec.classList.toggle('max'), b = sec.querySelector('.xbtn');
+  b.textContent = on ? '✕' : '⤢'; b.title = on ? 'Cerrar (Esc)' : 'Maximizar';
+  document.body.style.overflow = on ? 'hidden' : ''; requestAnimationFrame(renderAll);
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { const s = document.querySelector('.card.max'); if (s) toggleMax(s); } });
 function mountModules() {
   const grid = document.getElementById('grid');
   MODULES.forEach(m => {
     m.subEl = el('span', {class: 'sub'}); m.body = el('div', {class: 'mbody'});
-    const sec = el('section', {class: 'card', id: m.id, 'aria-label': m.title}, el('div', {class: 'card-h'}, el('h2', {}, m.title), m.subEl), m.body);
+    const xb = el('button', {class: 'xbtn', type: 'button', title: 'Maximizar', 'aria-label': 'Maximizar ' + m.title}, '⤢');
+    const sec = el('section', {class: 'card', id: m.id, 'aria-label': m.title}, el('div', {class: 'card-h'}, el('h2', {}, m.title), el('span', {class: 'card-r'}, m.subEl, xb)), m.body);
+    xb.addEventListener('click', () => toggleMax(sec));
     sec.style.gridColumn = `span ${m.span}`; grid.append(sec);
   });
 }
@@ -504,6 +512,11 @@ function initControls() {
     if (m === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', m);
     themeBtn.textContent = 'Tema: ' + m; renderAll();
   });
+  const wideBtn = document.getElementById('wide'); let full = false;
+  try { full = localStorage.getItem('wide') === '1'; } catch (e) {}
+  const applyW = () => { document.body.classList.toggle('full', full); wideBtn.textContent = 'Ancho: ' + (full ? 'ventana completa' : 'fijo'); };
+  applyW();
+  wideBtn.addEventListener('click', () => { full = !full; try { localStorage.setItem('wide', full ? '1' : '0'); } catch (e) {} applyW(); });
   let lastW = 0;
   new ResizeObserver(() => { const w = document.getElementById('grid').clientWidth; if (Math.abs(w - lastW) > 4) { lastW = w; renderAll(); } }).observe(document.getElementById('grid'));
 }
