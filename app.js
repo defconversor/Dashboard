@@ -600,7 +600,10 @@ function renderChips() {
 function renderAll() {
   SYNCS.forEach(f => f());
   renderTiles(); renderChips();
-  MODULES.forEach(m => { m.subEl.textContent = m.sub(); m.render(m.body); });
+  MODULES.forEach(m => {
+    try { m.subEl.textContent = m.sub(); m.render(m.body); }
+    catch (e) { console.error(m.id, e); m.body.replaceChildren(el('div', {class: 'note'}, 'No se pudo dibujar este módulo: ' + e.message)); }
+  });
   document.getElementById('subtitle').textContent = `${D.length} proyectos creados ${fmtDate(D[0].c)} – ${fmtDate(D[D.length - 1].c)} · corte ${fmtDate(CORTE)}`;
 }
 /* Lista desplegable con casillas (varias opciones). Lista vacía = "Todos" (sin filtro). */
