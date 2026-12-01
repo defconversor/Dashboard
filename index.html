@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seguimiento Consultoría PYME</title>
+<style>
+:root{
+  color-scheme: light;
+  --page:#f9f9f9; --surface-1:#ffffff;
+  --text-primary:#191919; --text-secondary:#666666;
+  --grid:#e7e7e7; --axis:#c2c2c2; --border:rgba(11,11,11,0.10);
+  --series-1:#257de0; --series-2:#f47230; --series-3:#00b894; --series-6:#008a17; --series-7:#6a4ce2;
+  --good:#0aac23; --warning:#fbb315; --critical:#dc3c3d;
+  --delta-good:#006c10; --delta-bad:#b3292a;
+  --heat:37,125,224; --ghost:rgba(11,11,11,0.05); --sel:rgba(37,125,224,0.12);
+  --series-8:#ec4647; --rgb-g:0,138,23; --rgb-r:236,70,71; --rgb-b:37,125,224; --rgb-n:102,102,102;
+}
+@media (prefers-color-scheme: dark){
+  :root:where(:not([data-theme="light"])){
+    color-scheme: dark;
+    --page:#0b0b0b; --surface-1:#191919; --text-primary:#efefef; --text-secondary:#9c9c9c;
+    --grid:#303030; --axis:#474747; --border:rgba(255,255,255,0.10);
+    --series-1:#338ced; --series-2:#e76624; --series-3:#00a888; --series-6:#0aac23; --series-7:#9887ef;
+    --delta-good:#53c556; --delta-bad:#f06a6b; --heat:51,140,237; --ghost:rgba(255,255,255,0.07); --sel:rgba(51,140,237,0.22);
+    --series-8:#f06a6b; --rgb-g:10,172,35; --rgb-r:240,106,107; --rgb-b:51,140,237; --rgb-n:156,156,156;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --page:#0b0b0b; --surface-1:#191919; --text-primary:#efefef; --text-secondary:#9c9c9c;
+  --grid:#303030; --axis:#474747; --border:rgba(255,255,255,0.10);
+  --series-1:#338ced; --series-2:#e76624; --series-3:#00a888; --series-6:#0aac23; --series-7:#9887ef;
+  --delta-good:#53c556; --delta-bad:#f06a6b; --heat:51,140,237; --ghost:rgba(255,255,255,0.07); --sel:rgba(51,140,237,0.22);
+    --series-8:#f06a6b; --rgb-g:10,172,35; --rgb-r:240,106,107; --rgb-b:51,140,237; --rgb-n:156,156,156;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--text-primary);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1500px;margin:0 auto;padding:14px 16px 40px}
+header.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+h1{font-size:18px;font-weight:600;margin:0}
+.sub{color:var(--text-secondary);font-size:12px}
+h2{font-size:13.5px;font-weight:600;margin:0}
+.card{background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:10px 12px;min-width:0}
+.card-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.filters{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:8px;padding:8px 12px;background:var(--surface-1);border:1px solid var(--border);border-radius:10px}
+.fgroup{display:flex;align-items:center;gap:6px}
+.flabel{color:var(--text-secondary);font-size:12px}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:7px;overflow:hidden}
+.seg button{all:unset;cursor:pointer;padding:4px 10px;font-size:12.5px;border-right:1px solid var(--border)}
+.seg button:last-child{border-right:0}
+.seg button:hover{background:var(--ghost)}
+.seg button[aria-pressed="true"]{font-weight:700;background:var(--ghost)}
+.seg button[aria-pressed="true"]::before{content:"✓ ";font-weight:700}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--series-1);outline-offset:1px}
+select,.btn,input[type=search]{font:inherit;color:var(--text-primary);background:var(--surface-1);border:1px solid var(--border);border-radius:7px;padding:4px 8px}
+.btn{cursor:pointer}.btn:hover{background:var(--ghost)}
+label.chk{display:inline-flex;gap:5px;align-items:center;cursor:pointer;font-size:12.5px}
+.chips{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px;min-height:26px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--sel);border:1px solid var(--border);border-radius:999px;padding:2px 4px 2px 10px;font-size:12px}
+.chip button{all:unset;cursor:pointer;width:18px;height:18px;border-radius:50%;text-align:center;line-height:18px;color:var(--text-secondary)}
+.chip button:hover{background:var(--ghost);color:var(--text-primary)}
+.chips a{color:var(--series-1);text-decoration:none;font-size:12px;margin-left:auto}
+.chips a:hover{text-decoration:underline}
+.hint{color:var(--text-secondary);font-size:12px}
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:8px}
+@media (max-width:900px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{background:var(--surface-1);border:1px solid var(--border);border-top:3px solid var(--grid);border-radius:10px;padding:5px 12px 6px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:baseline}
+#btnRiesgo{border-color:var(--series-8)}
+.tile .l{color:var(--text-secondary);font-size:11.5px}
+.tile .v{font-size:20px;font-weight:600;line-height:1.25}
+.tile .d{font-size:11.5px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Cuadrícula de módulos: para agregar un gráfico nuevo, súmalo a MODULES (ver más abajo) con su span (1–12 columnas) */
+#grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px}
+@media (max-width:1000px){#grid>.card{grid-column:span 12 !important}}
+.legend{display:flex;gap:12px;flex-wrap:wrap;color:var(--text-secondary);font-size:11.5px;margin-bottom:2px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.sw{width:9px;height:9px;border-radius:2px;display:inline-block}
+.lk{width:14px;height:0;border-top:2px solid;display:inline-block;border-radius:2px}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{font:10.5px system-ui,-apple-system,"Segoe UI",sans-serif;fill:var(--text-secondary)}
+svg text.seglabel{fill:#fff;font-weight:600}
+svg .clk{cursor:pointer}
+.tbl-wrap{overflow:auto;border:1px solid var(--border);border-radius:8px;max-height:560px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px}
+th,td{padding:3px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--grid);background:var(--surface-1)}
+th{font-weight:600;color:var(--text-secondary);font-size:11.5px;position:sticky;top:0;z-index:2}
+th.l,td.l{text-align:left}
+th.grp{text-align:center;border-bottom:1px solid var(--axis);font-size:10.5px;padding:2px 8px}
+tr.hdr2 th{top:20px}
+td.name{font-weight:600;position:sticky;left:0;z-index:1}
+th.name{position:sticky;left:0;z-index:3}
+th button{all:unset;cursor:pointer;display:inline-flex;gap:3px;align-items:center}
+th button:hover{color:var(--text-primary)}
+tr.total td{font-weight:600;border-top:2px solid var(--axis);background:var(--ghost)}
+tr.total td.name{background:var(--surface-1)}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--ghost)}
+tr.sel td{background:var(--sel)}
+tr.sel td.name{box-shadow:inset 3px 0 0 var(--series-1)}
+td .dl{font-size:10.5px;font-weight:400;margin-left:6px}
+.up{color:var(--delta-good)} .dn{color:var(--delta-bad)} .muted{color:var(--text-secondary)}
+.est{display:inline-flex;align-items:center;gap:5px}
+.est i{font-style:normal;font-size:11px}
+.est .ok{color:var(--good)} .est .mid{color:var(--warning)} .est .bad{color:var(--critical)}
+details{margin-top:4px}
+summary{cursor:pointer;color:var(--text-secondary);font-size:11.5px;width:max-content}
+#tip{position:fixed;z-index:50;pointer-events:none;background:var(--surface-1);color:var(--text-primary);border:1px solid var(--border);box-shadow:0 4px 16px rgba(0,0,0,.18);border-radius:8px;padding:7px 9px;font-size:12px;min-width:150px;display:none}
+#tip .t{color:var(--text-secondary);margin-bottom:3px}
+#tip .r{display:flex;align-items:center;gap:8px;justify-content:space-between}
+#tip .r b{font-size:12.5px}
+#tip .r span.n{display:inline-flex;align-items:center;gap:6px;color:var(--text-secondary)}
+#tip .h{margin-top:4px;color:var(--text-secondary);font-size:11px;border-top:1px solid var(--grid);padding-top:3px}
+.note{font-size:11.5px;color:var(--text-secondary);margin-top:5px}
+.cohort td.num{min-width:40px;cursor:pointer}
+.cohort td.num:hover{outline:1px solid var(--series-1);outline-offset:-1px}
+.cohort td.num.selc{outline:2px solid var(--series-1);outline-offset:-2px}
+.cohort tr.g td{font-weight:600}
+.cohort td.ind{padding-left:20px;font-weight:400}
+.cohort td.lab{cursor:pointer}
+.cohort tr.rsel td.lab{box-shadow:inset 3px 0 0 var(--series-1);background:var(--sel)}
+.cohort th.csel{color:var(--text-primary);box-shadow:inset 0 -2px 0 var(--series-1)}
+.dtool{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.dtool input{min-width:240px}
+.pend{border-style:dashed;margin-top:8px}
+@media print{.filters,.chips{display:none}}
+
+#login{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--page);z-index:99}
+#login form{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:24px;width:min(320px,90vw);display:flex;flex-direction:column;gap:10px}
+#login h1{font-size:16px;margin:0 0 4px}
+#login input{padding:9px 10px;border:1px solid var(--border);border-radius:7px;background:var(--page);color:var(--text-primary);font:inherit}
+#login button{padding:9px;border:0;border-radius:7px;background:var(--series-1);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+#login .err{color:var(--delta-bad);font-size:12px;min-height:16px}
+.wrap{display:none}.unlocked .wrap{display:block}.unlocked #login{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
+      <h1>Seguimiento Consultoría PYME</h1>
+      <span class="sub" id="subtitle"></span>
+    </div>
+    <div class="fgroup">
+      <label class="chk"><input type="checkbox" id="tex"> Texturas</label>
+      <button class="btn" id="theme" type="button">Tema: auto</button>
+    </div>
+  </header>
+
+  <div class="filters" role="group" aria-label="Filtros">
+    <div class="fgroup"><span class="flabel">Período (creación)</span><div class="seg" id="segQ"></div></div>
+    <div class="fgroup"><span class="flabel">Consultor</span><select id="selC" aria-label="Consultor"></select></div>
+    <label class="chk" title="La fórmula original de QuickSight solo suma No Cliente porque busca la etapa 'En Riesgo', que no existe (la etapa se llama 'Cliente en Riesgo')."><input type="checkbox" id="riesgoIncl"> MRR Riesgo incluye «Cliente en Riesgo»</label>
+    <button class="btn" id="btnRiesgo" type="button">Clientes en riesgo sin motivo</button>
+  </div>
+
+  <div class="chips" id="chips"></div>
+  <div class="tiles" id="tiles"></div>
+  <div id="grid"></div>
+
+  <section class="card pend">
+    <span class="hint"><b>Pendiente:</b> reuniones, llamadas efectivas y SLA ND/NC (dataset «Cartera Reuniones»). Al cargar ese export se agregan como módulos nuevos con los mismos filtros.</span>
+  </section>
+</div>
+<div id="tip" role="status"></div>
+<div id="login"><form id="lf" autocomplete="on">
+<h1>Seguimiento Consultoría PYME</h1>
+<input id="lu" name="username" placeholder="Usuario" autocomplete="username" required>
+<input id="lp" name="password" type="password" placeholder="Contraseña" autocomplete="current-password" required>
+<div class="err" id="le"></div>
+<button type="submit">Ingresar</button>
+</form></div>
+<script src="data.enc.js"></script>
+<script>
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function openPayload(raw) {
+  const k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+  const pt = await crypto.subtle.decrypt({name: 'AES-GCM', iv: b64(ENC.iv)}, k, b64(ENC.ct));
+  const o = JSON.parse(new TextDecoder().decode(pt));
+  window.DATA = o.DATA; window.CORTE = o.CORTE;
+  document.body.classList.add('unlocked');
+  const s = document.createElement('script'); s.src = 'app.js'; document.body.appendChild(s);
+}
+async function unlock(user, pass) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(user.trim().toLowerCase() + ':' + pass), 'PBKDF2', false, ['deriveKey']);
+  for (const u of ENC.users) {
+    try {
+      const k = await crypto.subtle.deriveKey({name: 'PBKDF2', salt: b64(u.salt), iterations: ENC.iter, hash: 'SHA-256'}, base, {name: 'AES-GCM', length: 256}, false, ['decrypt']);
+      const raw = await crypto.subtle.decrypt({name: 'AES-GCM', iv: b64(u.iv)}, k, b64(u.wk));
+      try { sessionStorage.setItem('k', btoa(String.fromCharCode(...new Uint8Array(raw)))); } catch (e) {}
+      await openPayload(raw); return true;
+    } catch (e) {}
+  }
+  return false;
+}
+document.getElementById('lf').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const err = document.getElementById('le'), btn = ev.target.querySelector('button');
+  err.textContent = ''; btn.disabled = true; btn.textContent = 'Verificando…';
+  const ok = await unlock(document.getElementById('lu').value, document.getElementById('lp').value);
+  btn.disabled = false; btn.textContent = 'Ingresar';
+  if (!ok) err.textContent = 'Usuario o contraseña incorrectos';
+});
+(async () => { try { const k = sessionStorage.getItem('k'); if (k) await openPayload(b64(k)); } catch (e) { sessionStorage.removeItem('k'); } })();
+</script>
+
+</body>
+</html>
