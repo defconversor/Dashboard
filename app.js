@@ -512,6 +512,15 @@ function multiSelect(host, options, get, set) {
     btn.textContent = cleared ? 'Ninguno' : !cur.length ? 'Todos' : cur.length === 1 ? String(options.find(o => o.v === cur[0]).l) : cur.length + ' seleccionados';
   });
 }
+/* Copia al portapapeles (TSV: se pega como tabla en Excel) RUT, Empresa y Consultor */
+function copyRows(btn, rows) {
+  const txt = ['RUT', 'Empresa', 'Consultor'].join('	') + '
+' + rows.map(r => [r.rut, r.emp, r.ej].join('	')).join('
+');
+  const old = btn.textContent, done = m => { btn.textContent = m; setTimeout(() => { btn.textContent = old; }, 2200); };
+  if (!rows.length) { done('Sin registros'); return; }
+  navigator.clipboard.writeText(txt).then(() => done(`Copiado (${rows.length})`), () => done('No se pudo copiar'));
+}
 function initControls() {
   const segQ = document.getElementById('segQ');
   const syncQ = () => segQ.querySelectorAll('button').forEach(x => { const v = x.dataset.v; x.setAttribute('aria-pressed', String(v === 'all' ? !state.qs.length : state.qs.includes(+v))); });
@@ -531,6 +540,7 @@ function initControls() {
 
 
 
+  document.getElementById('copyRiesgo').addEventListener('click', ev => copyRows(ev.currentTarget, slice(['etapa', 'sinMotivo']).filter(r => r.e === 'Cliente en Riesgo' && !r.mo)));
   document.getElementById('btnRiesgo').addEventListener('click', () => {
     const on = state.sinMotivo; setF(on ? {sinMotivo: false, etapa: null} : {sinMotivo: true, etapa: {label: 'Cliente en Riesgo', list: ['Cliente en Riesgo']}, est: null});
   });
