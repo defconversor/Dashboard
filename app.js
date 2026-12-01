@@ -533,10 +533,6 @@ function renderR6(host) {
 const REU_MODULES = [
   {id: 'mR1', title: 'Reuniones efectivas por mes', span: 6, sub: () => f0.format(slice().reduce((s, r) => s + r.nreu, 0)) + ' reuniones', render: renderR1},
   {id: 'mR2', title: 'Reuniones por consultor', span: 6, sub: () => 'Según los filtros activos', render: renderR2},
-  {id: 'mR3', title: 'Conversión según reuniones por proyecto', span: 6, sub: () => 'Cuántas reuniones tuvo cada proyecto', render: renderR3},
-  {id: 'mR4', title: 'Días hasta la primera reunión', span: 6, sub: () => { const d = firstMeetDays(slice().filter(r => !r.nc)); return d.length ? 'Promedio ' + num(mean(d), 1) + ' días' : ''; }, render: renderR4},
-  {id: 'mR5', title: 'Días desde la última reunión · en implementación', span: 6, sub: () => 'Corte ' + fmtDate(CORTE), render: renderR5},
-  {id: 'mR6', title: 'Proyectos sin reuniones', span: 6, sub: () => f0.format(slice().filter(r => !r.nc && r.nreu === 0).length) + ' proyectos', render: renderR6}
 ];
 
 const MODULES = [
