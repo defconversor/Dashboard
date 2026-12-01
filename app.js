@@ -16,9 +16,10 @@ const D = DATA.rows.map(r => {
 const maxMonth = Math.max(...D.map(r => r.m));
 const consultores = [...new Set(D.map(r => r.co))].sort((a, b) => a.localeCompare(b, 'es'));
 
-const state = {qs: [], cons: null, mes: null, est: null, etapa: null, sinMotivo: false, riesgoIncl: false,
+const state = {qs: [], cons: [], meses: [], mes: null, est: null, etapa: null, sinMotivo: false,
   sort: {k: 'conv', dir: -1}, dsort: {k: 'c', dir: -1}, search: '', page: 1, tex: false, compare: false};
 const UI = {open: {}};
+const SYNCS = [];
 
 // ---------- utilidades ----------
 const nf = d => new Intl.NumberFormat('es-CL', {minimumFractionDigits: d, maximumFractionDigits: d});
@@ -35,7 +36,7 @@ const periodLabel = () => state.qs.length ? state.qs.map(x => 'Q' + x).join(' + 
 const prevLabel = () => { const p = prevQs(); return p ? p.map(x => 'Q' + x).join(' + ') : ''; };
 /* trimestres previos de igual tamaño, solo si la selección es contigua y hay datos antes (Q3+Q4 → Q1+Q2) */
 function prevQs() {
-  const a = [...state.qs].sort((x, y) => x - y), n = a.length; if (!n) return null;
+  const a = [...state.qs].sort((x, y) => x - y), n = a.length; if (!n || state.meses.length) return null;
   if (a[n - 1] - a[0] !== n - 1 || a[0] - n < 1) return null;
   return a.map(x => x - n);
 }
@@ -43,7 +44,7 @@ function prevQs() {
 function metrics(rows) {
   const asig = rows.length, cer = rows.filter(r => r.cer).length, nc = rows.filter(r => r.nc).length, imp = asig - cer - nc;
   const mrrCer = rows.filter(r => r.cer).reduce((s, r) => s + (r.mrr || 0), 0);
-  const mrrRiesgo = rows.filter(r => r.nc || (state.riesgoIncl && r.e === 'Cliente en Riesgo')).reduce((s, r) => s + (r.mrr || 0), 0);
+  const mrrRiesgo = rows.filter(r => r.nc).reduce((s, r) => s + (r.mrr || 0), 0);
   const conv = asig ? cer / asig : null, pnc = asig ? nc / asig : null, pimp = asig ? imp / asig : null, pot = asig ? (cer + imp) / asig : null;
   return {asig, cer, nc, imp, mrrCer, mrrRiesgo, conv, pnc, pimp, pot,
     brecha: conv == null ? null : conv - META.op, brechaNC: pnc == null ? null : META.nc - pnc,
@@ -55,7 +56,8 @@ function metrics(rows) {
 function slice(excl = []) {
   const ex = k => excl.includes(k);
   return D.filter(r => inQ(r) &&
-    (ex('cons') || !state.cons || r.co === state.cons) &&
+    (!state.meses.length || state.meses.includes(r.m)) &&
+    (ex('cons') || !state.cons.length || state.cons.includes(r.co)) &&
     (ex('mes') || state.mes == null || r.m === state.mes) &&
     (ex('est') || !state.est || r.est === state.est) &&
     (ex('etapa') || !state.etapa || state.etapa.list.includes(r.e)) &&
@@ -63,7 +65,8 @@ function slice(excl = []) {
 }
 function monthsInPeriod() {
   const all = []; for (let m = 0; m <= maxMonth; m++) all.push(m);
-  return state.qs.length ? all.filter(m => state.qs.includes(Math.floor(m / 3) + 1)) : all;
+  const q = state.qs.length ? all.filter(m => state.qs.includes(Math.floor(m / 3) + 1)) : all;
+  return state.meses.length ? q.filter(m => state.meses.includes(m)) : q;
 }
 function setF(patch) { Object.assign(state, patch); state.page = 1; renderAll(); }
 const sameEtapa = (a, b) => a && b && a.list.join('|') === b.list.join('|');
@@ -249,8 +252,8 @@ function renderT(host) {
   const pq = prevQs(), base = slice(['cons']);
   const groups = {}; base.forEach(r => (groups[r.co] = groups[r.co] || []).push(r));
   let list = Object.keys(groups).map(c => ({name: c, m: metrics(groups[c])}));
-  if (state.cons && !groups[state.cons]) list.push({name: state.cons, m: metrics([])});      // consultor sin proyectos en el período: igual aparece, con guiones
-  if (state.cons && !state.compare) list = list.filter(x => x.name === state.cons);
+  state.cons.forEach(c => { if (!groups[c]) list.push({name: c, m: metrics([])}); });      // consultor sin proyectos en el período: igual aparece, con guiones
+  if (state.cons.length && !state.compare) list = list.filter(x => state.cons.includes(x.name));
   const key = state.sort.k;
   list.sort((a, b) => {
     const va = key === 'name' ? a.name : a.m[key], vb = key === 'name' ? b.name : b.m[key];
@@ -263,10 +266,10 @@ function renderT(host) {
   const mkTh = (label, k, left) => el('th', {class: left ? 'name l' : '', 'aria-sort': state.sort.k === k ? (state.sort.dir > 0 ? 'ascending' : 'descending') : 'none'},
     el('button', {type: 'button', 'data-k': k}, label, el('span', {'aria-hidden': 'true'}, state.sort.k === k ? (state.sort.dir > 0 ? '▲' : '▼') : '')));
   const mkRow = (name, m, cons, isTotal) => {
-    const prev = prevOf(cons), sel = !isTotal && state.cons === name;
+    const prev = prevOf(cons), sel = !isTotal && state.cons.includes(name);
     const tr = el('tr', {class: isTotal ? 'total' : 'click' + (sel ? ' sel' : ''), tabindex: isTotal ? null : 0, title: isTotal ? null : 'Clic: filtrar por este consultor'}, el('td', {class: 'name l'}, name));
     if (!isTotal) {
-      tr.addEventListener('click', () => { document.getElementById('selC').value = state.cons === name ? 'all' : name; setF({cons: state.cons === name ? null : name}); });
+      tr.addEventListener('click', () => setF({cons: state.cons.includes(name) ? state.cons.filter(c => c !== name) : [...state.cons, name]}));
       tr.addEventListener('keydown', ev => { if (ev.key === 'Enter') tr.click(); });
     }
     COLS.forEach(c => {
@@ -290,18 +293,19 @@ function renderT(host) {
   const wrap = el('div', {class: 'tbl-wrap'}, el('table', {},
     el('thead', {}, el('tr', {}, el('th', {class: 'name l'}, ''), ...gspan.map(s => { const th = el('th', {class: 'grp', colspan: s.n}, s.g); th.style.boxShadow = `inset 0 -3px 0 var(${GLINE[s.g]})`; return th; })),
       el('tr', {class: 'hdr2'}, mkTh('Consultor', 'name', true), ...COLS.map(c => c.nosort ? el('th', {}, c.l) : mkTh(c.l, c.k)))),
-    el('tbody', {}, ...list.map(x => mkRow(x.name, x.m, x.name, false)), mkRow(state.cons && !state.compare ? 'Total equipo (referencia)' : 'Total equipo', metrics(base), null, true))));
+    el('tbody', {}, ...list.map(x => mkRow(x.name, x.m, x.name, false)), mkRow(state.cons.length && !state.compare ? 'Total equipo (referencia)' : 'Total equipo', metrics(base), null, true))));
   wrap.querySelectorAll('th button').forEach(b => b.addEventListener('click', () => {
     const k = b.dataset.k; state.sort = {k, dir: state.sort.k === k ? -state.sort.dir : (k === 'name' ? 1 : -1)}; renderT(host);
   }));
   const hasDelta = hasPrev ? ` Las flechas comparan con ${prevLabel()}.` : '';
   let bar = null;
-  if (state.cons) {
+  if (state.cons.length) {
     const chk = el('input', {type: 'checkbox'}); chk.checked = state.compare;
     chk.addEventListener('change', () => setF({compare: chk.checked}));
     bar = el('label', {class: 'chk', style: 'margin-bottom:5px'}, chk, 'Comparar con todo el equipo');
   }
-  const sinProy = state.cons && !groups[state.cons] ? ` ${state.cons} no tiene proyectos creados en ${periodLabel()} con los filtros actuales.` : '';
+  const faltan = state.cons.filter(c => !groups[c]);
+  const sinProy = faltan.length ? ` ${faltan.join(', ')} no tiene proyectos creados en ${periodLabel()} con los filtros actuales.` : '';
   host.replaceChildren(...(bar ? [bar] : []), wrap, el('div', {class: 'note'},
     `Clic en una fila para filtrar por consultor. Cumple: % Conversión ≥ ${pct(META.op, 0)}; Crítico: potencial máximo bajo ${pct(META.op, 0)}; si no, Meta Alcanzable. Cerrado = con Fin_Imp y no «No Cliente», o etapa Nativos Digitales / TAM Incubación. «Consultoría PYME» agrupa al equipo anterior, igual que QuickSight. Cierre proyectado usa ${fmtDate(CORTE)} para los abiertos.` + hasDelta + filtroTxt + sinProy));
 }
@@ -451,7 +455,7 @@ function mountModules() {
 // ---------- tarjetas, chips y control ----------
 function renderTiles() {
   const pq = prevQs(), rows = slice(), m = metrics(rows);
-  const prev = (pq && !state.mes && !state.est && !state.etapa) ? metrics(D.filter(r => pq.includes(r.q) && (!state.cons || r.co === state.cons))) : null;
+  const prev = (pq && !state.mes && !state.est && !state.etapa) ? metrics(D.filter(r => pq.includes(r.q) && (!state.cons.length || state.cons.includes(r.co)))) : null;
   const dtxt = (cur, pv, upGood) => {
     if (!prev || prev.asig === 0 || cur == null || pv == null) return el('span', {}, ' ');
     const dv = cur - pv, good = upGood ? dv >= 0 : dv <= 0, flat = Math.abs(dv) < 0.0005;
@@ -468,7 +472,8 @@ function renderTiles() {
 function renderChips() {
   const chips = [];
   const add = (label, clear) => { const b = el('button', {type: 'button', 'aria-label': 'Quitar filtro ' + label}, '×'); b.addEventListener('click', clear); chips.push(el('span', {class: 'chip'}, label, b)); };
-  if (state.cons) add('Consultor: ' + state.cons, () => { document.getElementById('selC').value = 'all'; setF({cons: null}); });
+  if (state.cons.length) add('Consultor: ' + (state.cons.length <= 2 ? state.cons.join(', ') : state.cons.length + ' seleccionados'), () => setF({cons: []}));
+  if (state.meses.length) add('Meses: ' + (state.meses.length <= 3 ? state.meses.map(m => MES[m]).join(', ') : state.meses.length + ' seleccionados'), () => setF({meses: []}));
   if (state.mes != null) add('Mes: ' + MES[state.mes], () => setF({mes: null}));
   if (state.est) add('Estado: ' + EST[state.est], () => setF({est: null}));
   if (state.etapa) add('Etapa: ' + state.etapa.label.replace(/^Grupo /, 'grupo '), () => setF({etapa: null, sinMotivo: false}));
@@ -477,13 +482,35 @@ function renderChips() {
   const box = document.getElementById('chips');
   if (!chips.length) { box.replaceChildren(el('span', {class: 'hint'}, 'Haz clic en una barra, una etapa de la cohorte o un consultor para filtrar todo el tablero.')); return; }
   const clear = el('button', {class: 'btn', type: 'button'}, 'Limpiar filtros');
-  clear.addEventListener('click', () => { document.getElementById('selC').value = 'all'; setF({cons: null, mes: null, est: null, etapa: null, sinMotivo: false}); });
+  clear.addEventListener('click', () => { setF({cons: [], meses: [], mes: null, est: null, etapa: null, sinMotivo: false}); });
   box.replaceChildren(...chips, clear, el('a', {href: '#detalle'}, `Ver ${f0.format(n)} proyectos ↓`));
 }
 function renderAll() {
+  SYNCS.forEach(f => f());
   renderTiles(); renderChips();
   MODULES.forEach(m => { m.subEl.textContent = m.sub(); m.render(m.body); });
   document.getElementById('subtitle').textContent = `${D.length} proyectos creados ${fmtDate(D[0].c)} – ${fmtDate(D[D.length - 1].c)} · corte ${fmtDate(CORTE)}`;
+}
+/* Lista desplegable con casillas (varias opciones). Lista vacía = "Todos" (sin filtro). */
+function multiSelect(host, options, get, set) {
+  let cleared = false;
+  const btn = el('button', {type: 'button', class: 'btn ms-btn', 'aria-haspopup': 'true'});
+  const pop = el('div', {class: 'ms-pop', hidden: 'hidden'});
+  const bAll = el('button', {type: 'button', class: 'btn'}, 'Todo'), bNone = el('button', {type: 'button', class: 'btn'}, 'Ninguno');
+  const boxes = options.map(o => { const cb = el('input', {type: 'checkbox'}); cb.addEventListener('change', onBox); return cb; });
+  function onBox() { const sel = options.filter((o, i) => boxes[i].checked).map(o => o.v); cleared = !sel.length; set(sel.length === options.length ? [] : sel); }
+  bAll.addEventListener('click', () => { cleared = false; set([]); });
+  bNone.addEventListener('click', () => { cleared = true; boxes.forEach(b => { b.checked = false; }); set([]); });
+  pop.append(el('div', {class: 'ms-act'}, bAll, bNone), ...options.map((o, i) => el('label', {class: 'ms-opt'}, boxes[i], o.l)));
+  host.append(btn, pop);
+  btn.addEventListener('click', () => { pop.hidden = !pop.hidden; });
+  document.addEventListener('click', e => { if (!host.contains(e.target)) pop.hidden = true; });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') pop.hidden = true; });
+  SYNCS.push(() => {
+    const cur = get(); if (cleared && cur.length) cleared = false;
+    boxes.forEach((b, i) => { b.checked = !cleared && (!cur.length || cur.includes(options[i].v)); });
+    btn.textContent = cleared ? 'Ninguno' : !cur.length ? 'Todos' : cur.length === 1 ? String(options.find(o => o.v === cur[0]).l) : cur.length + ' seleccionados';
+  });
 }
 function initControls() {
   const segQ = document.getElementById('segQ');
@@ -498,10 +525,12 @@ function initControls() {
     segQ.append(b);
   });
   syncQ();
-  const sel = document.getElementById('selC');
-  sel.append(el('option', {value: 'all'}, 'Todos')); consultores.forEach(c => sel.append(el('option', {value: c}, c)));
-  sel.addEventListener('change', () => setF({cons: sel.value === 'all' ? null : sel.value}));
-  document.getElementById('riesgoIncl').addEventListener('change', e => setF({riesgoIncl: e.target.checked}));
+  const optM = []; for (let m = 0; m <= maxMonth; m++) optM.push({v: m, l: MES[m][0].toUpperCase() + MES[m].slice(1)});
+  multiSelect(document.getElementById('msMes'), optM, () => state.meses, v => setF({meses: v}));
+  multiSelect(document.getElementById('msCons'), consultores.map(c => ({v: c, l: c})), () => state.cons, v => setF({cons: v}));
+
+
+
   document.getElementById('btnRiesgo').addEventListener('click', () => {
     const on = state.sinMotivo; setF(on ? {sinMotivo: false, etapa: null} : {sinMotivo: true, etapa: {label: 'Cliente en Riesgo', list: ['Cliente en Riesgo']}, est: null});
   });

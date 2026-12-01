@@ -37,6 +37,11 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--page);color:var(--text-primary);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
 .wrap{max-width:1100px;margin:0 auto;padding:14px 16px 40px}.full .wrap{max-width:none}
+.ms{position:relative}.ms-btn{min-width:120px;text-align:left}
+.ms-pop{position:absolute;top:calc(100% + 4px);left:0;z-index:70;min-width:200px;max-height:360px;overflow:auto;background:var(--surface-1);border:1px solid var(--border);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:6px}
+.ms-pop[hidden]{display:none}
+.ms-act{display:flex;gap:6px;padding:2px 2px 6px;border-bottom:1px solid var(--border);margin-bottom:4px}
+.ms-opt{display:flex;gap:8px;align-items:center;padding:5px 6px;border-radius:6px;cursor:pointer;white-space:nowrap}.ms-opt:hover{background:var(--ghost)}
 .card.max{position:fixed;inset:10px;z-index:60;overflow:auto;box-shadow:0 0 0 100vmax rgba(0,0,0,.5)}.card.max .tbl-wrap{max-height:none}
 .card-r{display:inline-flex;align-items:center;gap:8px}
 .xbtn{all:unset;cursor:pointer;width:22px;height:22px;border-radius:6px;text-align:center;line-height:22px;color:var(--text-secondary)}.xbtn:hover,.xbtn:focus-visible{background:var(--ghost);color:var(--text-primary)}
@@ -154,8 +159,9 @@ summary{cursor:pointer;color:var(--text-secondary);font-size:11.5px;width:max-co
 
   <div class="filters" role="group" aria-label="Filtros">
     <div class="fgroup"><span class="flabel">Período (creación)</span><div class="seg" id="segQ"></div></div>
-    <div class="fgroup"><span class="flabel">Consultor</span><select id="selC" aria-label="Consultor"></select></div>
-    <label class="chk" title="La fórmula original de QuickSight solo suma No Cliente porque busca la etapa 'En Riesgo', que no existe (la etapa se llama 'Cliente en Riesgo')."><input type="checkbox" id="riesgoIncl"> MRR Riesgo incluye «Cliente en Riesgo»</label>
+    <div class="fgroup"><span class="flabel">Mes</span><div class="ms" id="msMes"></div></div>
+    <div class="fgroup"><span class="flabel">Consultor</span><div class="ms" id="msCons"></div></div>
+
     <button class="btn" id="btnRiesgo" type="button">Clientes en riesgo sin motivo</button>
   </div>
 
