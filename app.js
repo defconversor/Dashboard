@@ -428,11 +428,123 @@ function exportCSV() {
       (en la lista pasa los filtros que ese gráfico origina, para que muestre contexto y resalte la selección);
    2) agrega una línea acá con su id, título y ancho (span de 1 a 12 columnas).
    ============================================================ */
+// ---------- reuniones ----------
+const MEET = DATA.meetings || [], HAS_MEET = MEET.length > 0;
+const projById = new Map(D.map(r => [r.id, r]));
+D.forEach(r => { r.reu = []; });
+MEET.forEach(([pid, d, ej]) => { const r = projById.get(pid); if (r) r.reu.push({t: Date.parse(d), d, ej}); });
+D.forEach(r => { r.reu.sort((x, y) => x.t - y.t); r.nreu = r.reu.length; r.t1 = r.nreu ? r.reu[0].t : null; r.tu = r.nreu ? r.reu[r.nreu - 1].t : null; });
+const maxMeetMonth = MEET.length ? Math.max(...MEET.map(m => +m[1].slice(5, 7) - 1)) : 0;
+const daysBetween = (t0, t1) => Math.round((t1 - t0) / DAY);
+
+/* Gráfico de barras genérico: items [{l, v, color, rows?}] */
+function renderBars(host, items, opt = {}) {
+  const W = Math.max(host.clientWidth, 320), H = 210, ml = 34, mr = 6, mt = 20, mb = 24;
+  const fmt = opt.fmt || (v => f0.format(v));
+  const {max, step} = niceMax(Math.max(opt.min || 0, ...items.map(i => i.v || 0)) || 1), y = v => mt + (H - mt - mb) * (1 - v / max);
+  const svg = svgEl('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': opt.label || 'Gráfico de barras'});
+  for (let v = 0; v <= max + 1e-9; v += step) {
+    svg.append(svgEl('line', {x1: ml, x2: W - mr, y1: y(v), y2: y(v), stroke: v === 0 ? 'var(--axis)' : 'var(--grid)', 'stroke-width': 1}));
+    const t = svgEl('text', {x: ml - 5, y: y(v) + 3.5, 'text-anchor': 'end'}); t.textContent = fmt(v); svg.append(t);
+  }
+  const slot = (W - ml - mr) / Math.max(1, items.length), bw = Math.min(46, slot * 0.64);
+  items.forEach((it, i) => {
+    const cx = ml + slot * (i + 0.5), v = it.v || 0, top = y(v), col = it.color || 'var(--series-1)';
+    const g = svgEl('g', {tabindex: 0, role: 'img', 'aria-label': `${it.l}: ${fmt(v)}`});
+    if (v > 0) { const bar = svgEl('path', {d: topRounded(cx - bw / 2, top, bw, y(0) - top, 4)}); bar.style.fill = col; g.append(bar);
+      const vt = svgEl('text', {x: cx, y: top - 5, 'text-anchor': 'middle'}); vt.style.fontWeight = '600'; vt.style.fill = 'var(--text-primary)'; vt.textContent = fmt(v); g.append(vt); }
+    const xl = svgEl('text', {x: cx, y: H - 6, 'text-anchor': 'middle'}); xl.textContent = it.l; g.append(xl);
+    const hit = svgEl('rect', {x: cx - slot / 2, y: mt, width: slot, height: H - mt - mb, fill: 'transparent'}); g.append(hit);
+    const show = ev => showTip(ev.type === 'focus' ? {clientX: g.getBoundingClientRect().left + slot / 2, clientY: g.getBoundingClientRect().top + 40} : ev, it.l,
+      it.rows || [{name: opt.name || 'Valor', value: fmt(v), color: col}]);
+    g.addEventListener('pointermove', show); g.addEventListener('pointerleave', hideTip); g.addEventListener('focus', show); g.addEventListener('blur', hideTip);
+    svg.append(g);
+  });
+  host.replaceChildren(svg);
+}
+const emptyNote = txt => el('div', {class: 'note'}, txt);
+const tableWrap = (head, body) => el('div', {class: 'tbl-wrap'}, el('table', {}, el('thead', {}, head), el('tbody', {}, ...body)));
+const th = (t, l) => el('th', {class: l ? 'l' : ''}, t), td = (t, l) => el('td', {class: l ? 'l' : ''}, t);
+const bucketize = (vals, defs) => defs.map(d => ({l: d.l, color: d.color, n: vals.filter(v => v != null && v >= d.a && v <= d.b).length}));
+
+// 1) Reuniones por mes
+function renderR1(host) {
+  const cnt = Array(maxMeetMonth + 1).fill(0);
+  slice().forEach(r => r.reu.forEach(m => { const k = +m.d.slice(5, 7) - 1; if (k <= maxMeetMonth) cnt[k]++; }));
+  renderBars(host, cnt.map((v, k) => ({l: MES[k], v})), {name: 'Reuniones efectivas', label: 'Reuniones efectivas por mes'});
+  host.append(el('div', {class: 'note'}, 'Cuenta reuniones efectivas de los proyectos según los filtros activos, por el mes en que ocurrió la reunión.'));
+}
+// 2) Reuniones por consultor
+function renderR2(host) {
+  const g = {};
+  slice().forEach(r => r.reu.forEach(m => { const k = m.ej || '—'; const o = g[k] || (g[k] = {n: 0, p: new Set()}); o.n++; o.p.add(r.id); }));
+  const list = Object.entries(g).map(([k, o]) => ({k, n: o.n, p: o.p.size})).sort((x, y) => y.n - x.n);
+  if (!list.length) { host.replaceChildren(emptyNote('Sin reuniones con los filtros actuales.')); return; }
+  const tot = list.reduce((s, x) => s + x.n, 0), tp = new Set(); slice().forEach(r => { if (r.nreu) tp.add(r.id); });
+  const mx = Math.max(...list.map(x => x.n));
+  const row = (k, n, p, bar, total) => el('tr', {class: total ? 'total' : ''}, td(k, true), td(f0.format(n)),
+    el('td', {class: 'l', style: 'width:32%'}, bar ? el('div', {class: 'ibar'}, el('i', {style: `width:${(n / mx * 100).toFixed(1)}%`})) : ''), td(f0.format(p)), td(num(p ? n / p : null, 1)));
+  host.replaceChildren(tableWrap(el('tr', {}, th('Consultor', true), th('Reuniones'), th('', true), th('Proyectos'), th('Reun. por proyecto')),
+    [...list.map(x => row(x.k, x.n, x.p, true)), row('Total', tot, tp.size, false, true)]),
+    el('div', {class: 'note'}, 'Consultor = quien realizó la reunión. «Proyectos» = proyectos distintos en los que tuvo al menos una reunión.'));
+}
+// 3) Conversión según reuniones por proyecto
+const TRAMOS = [{l: '0', a: 0, b: 0}, {l: '1–3', a: 1, b: 3}, {l: '4–6', a: 4, b: 6}, {l: '7–9', a: 7, b: 9}, {l: '10+', a: 10, b: 1e9}];
+function renderR3(host) {
+  const rows = slice();
+  const data = TRAMOS.map(t => { const rs = rows.filter(r => r.nreu >= t.a && r.nreu <= t.b); return {t, rs, m: metrics(rs)}; });
+  renderBars(host, data.map(d => ({l: d.t.l + ' reun.', v: d.m.conv, color: 'var(--series-6)', rows: [
+    {name: '% Conversión', value: pct(d.m.conv, 1), color: 'var(--series-6)'}, {name: 'Proyectos', value: f0.format(d.m.asig), color: 'var(--axis)'},
+    {name: 'Cerrados', value: f0.format(d.m.cer), color: 'var(--axis)'}]})), {fmt: v => pct(v, 0), min: 0.5, name: '% Conversión', label: 'Conversión según número de reuniones por proyecto'});
+  host.append(detailsTable('r3', ['Reuniones por proyecto', 'Proyectos', 'Cerrados', '% Conversión', '% No Cliente'],
+    data.map(d => el('tr', {}, td(d.t.l, true), td(f0.format(d.m.asig)), td(f0.format(d.m.cer)), td(pct(d.m.conv, 1)), td(pct(d.m.pnc, 1))))),
+    el('div', {class: 'note'}, 'Ojo: un proyecto cerrado tuvo más tiempo para acumular reuniones, así que parte de la diferencia es antigüedad y no solo gestión.'));
+}
+// 4) Días hasta la primera reunión
+const firstMeetDays = rows => rows.filter(r => !r.nc && r.nreu).map(r => Math.max(0, daysBetween(r.t, r.t1)));
+function renderR4(host) {
+  const rows = slice().filter(r => !r.nc), dias = firstMeetDays(rows);
+  const b = bucketize(dias, [{l: '0–7 d', a: 0, b: 7, color: 'var(--series-6)'}, {l: '8–14 d', a: 8, b: 14, color: 'var(--series-6)'}, {l: '15–30 d', a: 15, b: 30, color: 'var(--warning)'}, {l: '31+ d', a: 31, b: 1e9, color: 'var(--series-8)'}]);
+  b.push({l: 'Sin reunión', color: 'var(--series-8)', n: rows.filter(r => !r.nreu).length});
+  renderBars(host, b.map(x => ({l: x.l, v: x.n, color: x.color})), {name: 'Proyectos', label: 'Proyectos según días entre creación y primera reunión'});
+  host.append(el('div', {class: 'note'}, 'Proyectos que no son No Cliente, por días entre la creación y su primera reunión efectiva.'));
+}
+// 5) Días desde la última reunión (en implementación)
+const lastIso = r => r.nreu ? r.reu[r.nreu - 1].d : '';
+const stale = r => r.nreu === 0 || daysBetween(r.tu, tCorte) > 30;
+function renderR5(host) {
+  const rows = slice().filter(r => r.est === 'imp'), dias = rows.filter(r => r.nreu).map(r => daysBetween(r.tu, tCorte));
+  const b = bucketize(dias, [{l: '0–14 d', a: -1e9, b: 14, color: 'var(--series-6)'}, {l: '15–30 d', a: 15, b: 30, color: 'var(--series-6)'}, {l: '31–60 d', a: 31, b: 60, color: 'var(--warning)'}, {l: '61+ d', a: 61, b: 1e9, color: 'var(--series-8)'}]);
+  b.push({l: 'Sin reunión', color: 'var(--series-8)', n: rows.filter(r => !r.nreu).length});
+  renderBars(host, b.map(x => ({l: x.l, v: x.n, color: x.color})), {name: 'Proyectos', label: 'Proyectos en implementación según días desde su última reunión'});
+  const sel = rows.filter(stale), btn = el('button', {class: 'btn', type: 'button', style: 'margin-top:6px'}, `Copiar los ${f0.format(sel.length)} con más de 30 días o sin reunión`);
+  btn.addEventListener('click', () => copyRows(btn, sel, {h: 'Última reunión', f: r => r.nreu ? fmtDate(lastIso(r)) : 'Sin reunión'}));
+  host.append(el('div', {class: 'note'}, `Proyectos en implementación (no cerrados ni No Cliente), contando días hasta el corte ${fmtDate(CORTE)}.`), btn);
+}
+// 6) Proyectos sin reuniones
+function renderR6(host) {
+  const rows = slice().filter(r => !r.nc && r.nreu === 0).sort((x, y) => x.t - y.t);
+  if (!rows.length) { host.replaceChildren(emptyNote('Todos los proyectos (salvo No Cliente) tienen al menos una reunión.')); return; }
+  const btn = el('button', {class: 'btn', type: 'button', style: 'margin-bottom:6px'}, 'Copiar RUT, Empresa y Consultor');
+  btn.addEventListener('click', () => copyRows(btn, rows));
+  host.replaceChildren(btn, tableWrap(el('tr', {}, th('Empresa', true), th('RUT', true), th('Consultor', true), th('Etapa', true), th('Creación'), th('Días desde creación')),
+    rows.map(r => el('tr', {}, td(r.emp || '—', true), td(r.rut || '—', true), td(r.ej || '—', true), td(r.e || '—', true), td(fmtDate(r.c)), td(f0.format(daysBetween(r.t, tCorte)))))));
+}
+const REU_MODULES = [
+  {id: 'mR1', title: 'Reuniones efectivas por mes', span: 6, sub: () => f0.format(slice().reduce((s, r) => s + r.nreu, 0)) + ' reuniones', render: renderR1},
+  {id: 'mR2', title: 'Reuniones por consultor', span: 6, sub: () => 'Según los filtros activos', render: renderR2},
+  {id: 'mR3', title: 'Conversión según reuniones por proyecto', span: 6, sub: () => 'Cuántas reuniones tuvo cada proyecto', render: renderR3},
+  {id: 'mR4', title: 'Días hasta la primera reunión', span: 6, sub: () => { const d = firstMeetDays(slice().filter(r => !r.nc)); return d.length ? 'Promedio ' + num(mean(d), 1) + ' días' : ''; }, render: renderR4},
+  {id: 'mR5', title: 'Días desde la última reunión · en implementación', span: 6, sub: () => 'Corte ' + fmtDate(CORTE), render: renderR5},
+  {id: 'mR6', title: 'Proyectos sin reuniones', span: 6, sub: () => f0.format(slice().filter(r => !r.nc && r.nreu === 0).length) + ' proyectos', render: renderR6}
+];
+
 const MODULES = [
   {id: 'mA', title: 'Estado de proyectos por mes de asignación', span: 6, sub: () => periodLabel(), render: renderA},
   {id: 'mB', title: 'Días promedio de cierre por mes de asignación', span: 6, sub: () => 'Proyectos creados ese mes', render: renderB},
   {id: 'mT', title: 'Conversión por consultor – Embudo Consultoría PYME', span: 12, sub: () => periodLabel() + ' · por fecha de creación', render: renderT},
   {id: 'mC', title: 'Cohorte por mes de creación y etapa', span: 12, sub: () => 'Proyectos únicos · clic en etapa o celda para filtrar', render: renderC},
+  ...(HAS_MEET ? REU_MODULES : []),
   {id: 'detalle', title: 'Detalle de proyectos', span: 12, sub: () => 'Según los filtros activos', render: renderD}
 ];
 function toggleMax(sec) {
@@ -513,10 +625,9 @@ function multiSelect(host, options, get, set) {
   });
 }
 /* Copia al portapapeles (TSV: se pega como tabla en Excel) RUT, Empresa y Consultor */
-function copyRows(btn, rows) {
-  const txt = ['RUT', 'Empresa', 'Consultor'].join('	') + '
-' + rows.map(r => [r.rut, r.emp, r.ej].join('	')).join('
-');
+function copyRows(btn, rows, extra) {
+  const head = ['RUT', 'Empresa', 'Consultor', ...(extra ? [extra.h] : [])];
+  const txt = head.join('\t') + '\n' + rows.map(r => [r.rut, r.emp, r.ej, ...(extra ? [extra.f(r)] : [])].join('\t')).join('\n');
   const old = btn.textContent, done = m => { btn.textContent = m; setTimeout(() => { btn.textContent = old; }, 2200); };
   if (!rows.length) { done('Sin registros'); return; }
   navigator.clipboard.writeText(txt).then(() => done(`Copiado (${rows.length})`), () => done('No se pudo copiar'));
