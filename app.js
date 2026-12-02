@@ -6,8 +6,8 @@ const EST = {cer: 'Cerrado', nc: 'No Cliente', imp: 'En implementación'};
 
 const D = DATA.rows.map(r => {
   const t = Date.parse(r.c), tf = r.f ? Date.parse(r.f) : null, nc = r.e === 'No Cliente';
-  const cer = (tf !== null && !nc) || r.e === 'Nativos Digitales' || r.e === 'TAM Incubación';
-  const dcierre = (tf !== null && !nc) ? Math.round((tf - t) / DAY) : null;
+  const cer = !nc && (r.e === 'OT Cerrada' || r.e === 'Nativos Digitales' || r.e === 'TAM Incubación');
+  const dcierre = (tf !== null && cer) ? Math.round((tf - t) / DAY) : null;
   const dproy = nc ? null : Math.round(((tf !== null ? tf : tCorte) - t) / DAY);
   const dias = tf !== null ? Math.round((tf - t) / DAY) : (nc ? null : Math.round((tCorte - t) / DAY));
   return Object.assign({}, r, {t, tf, nc, cer, dcierre, dproy, dias, est: nc ? 'nc' : (cer ? 'cer' : 'imp'),
